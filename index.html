@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NotebookLM to PPTX</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=Open+Sans:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600;700&display=swap');
+
+        :root {
+            --color-primary: #3B82F6;
+            --color-primary-dark: #2563EB;
+            --color-primary-light: #60A5FA;
+            --color-cta: #F97316;
+            --color-cta-hover: #EA580C;
+            --color-text: #1E293B;
+            --color-text-light: #64748B;
+            --color-bg: #F8FAFC;
+            --color-surface: #FFFFFF;
+            --color-border: #E2E8F0;
+            --color-success: #10B981;
+            --color-warning: #F59E0B;
+            --color-danger: #EF4444;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Open Sans', 'Noto Sans TC', sans-serif;
+            background: var(--color-bg);
+            color: var(--color-text);
+            line-height: 1.6;
+            position: relative;
+            min-height: 100vh;
+        }
+
+        /* Subtle grain texture */
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            opacity: 0.02;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 400 400' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' /%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' /%3E%3C/svg%3E");
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        h1, h2, h3, h4, h5, h6 {
+            font-family: 'Poppins', 'Noto Sans TC', sans-serif;
+        }
+
+        .container {
+            max-width: 1100px;
+            margin: 0 auto;
+            padding: 0 1rem;
+            position: relative;
+            z-index: 1;
+        }
+
+        @media (min-width: 768px) {
+            .container { padding: 0 1.5rem; }
+        }
+
+        @media (min-width: 1024px) {
+            .container { padding: 0 2rem; }
+        }
+
+        header {
+            padding: 3rem 0 2rem;
+            text-align: center;
+        }
+
+        h1 {
+            font-size: 2.5rem;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            margin-bottom: 0.5rem;
+        }
+
+        .subtitle {
+            font-size: 1.125rem;
+            color: var(--color-text-light);
+            margin-bottom: 1rem;
+        }
+
+        .version-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.375rem 1rem;
+            background: var(--color-surface);
+            border: 1px solid var(--color-border);
+            border-radius: 2rem;
+            font-size: 0.75rem;
+            color: var(--color-text-light);
+            box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+        }
+
+        .version-number {
+            color: var(--color-primary);
+            font-weight: 700;
+        }
+
+        .alert-banner {
+            background: linear-gradient(135deg, rgba(251, 191, 36, 0.08), rgba(245, 158, 11, 0.08));
+            border: 1px solid rgba(245, 158, 11, 0.3);
+            border-radius: 0.75rem;
+            padding: 1rem 1.25rem;
+            margin: 1.5rem auto;
+            max-width: 700px;
+        }
+
+        .alert-banner-header {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .alert-banner-header svg {
+            flex-shrink: 0;
+            transition: transform 0.2s ease;
+        }
+
+        .alert-banner-header.expanded svg { transform: rotate(180deg); }
+
+        .alert-banner-content {
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.3s ease;
+        }
+
+        .alert-banner-content.expanded {
+            max-height: 600px;
+            margin-top: 1rem;
+        }
+
+        .card {
+            background: var(--color-surface);
+            border: 1px solid var(--color-border);
+            border-radius: 1rem;
+            padding: 2rem;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+            transition: box-shadow 0.2s ease;
+        }
+
+        .card:hover { box-shadow: 0 8px 24px rgba(0,0,0,0.08); }
+
+        .upload-zone {
+            border: 2px dashed var(--color-border);
+            border-radius: 1rem;
+            padding: 3rem 2rem;
+            text-align: center;
+            transition: all 0.2s ease;
+            cursor: pointer;
+            background: var(--color-surface);
+        }
+
+        .upload-zone:hover, .upload-zone.dragover {
+            border-color: var(--color-primary);
+            background: rgba(59, 130, 246, 0.02);
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.75rem 1.5rem;
+            background: var(--color-primary);
+            color: white;
+            border: none;
+            border-radius: 0.5rem;
+            font-weight: 600;
+            font-size: 0.9375rem;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            box-shadow: 0 1px 3px rgba(59, 130, 246, 0.3);
+        }
+
+        .btn:hover {
+            background: var(--color-primary-dark);
+            box-shadow: 0 4px 12px rgba(59, 130, 246, 0.4);
+            transform: translateY(-1px);
+        }
+
+        .btn-secondary {
+            background: var(--color-surface);
+            color: var(--color-text);
+            border: 1px solid var(--color-border);
+            padding: 0.5rem 1rem;
+            border-radius: 0.5rem;
+            font-weight: 600;
+        }
+
+        .btn-secondary:hover { border-color: var(--color-primary); background: var(--color-bg); }
+
+        .btn-cta { background: var(--color-cta); box-shadow: 0 1px 3px rgba(249, 115, 22, 0.3); }
+        .btn-cta:hover { background: var(--color-cta-hover); box-shadow: 0 4px 12px rgba(249, 115, 22, 0.4); }
+
+        .collapsible-trigger {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.75rem 1.5rem;
+            background: var(--color-surface);
+            border: 1px solid var(--color-border);
+            border-radius: 0.5rem;
+            color: var(--color-text-light);
+            font-size: 0.875rem;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .collapsible-content {
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.3s ease;
+        }
+
+        .collapsible-content.active { max-height: 500px; }
+
+        .tool-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 1.5rem;
+            margin-top: 1.5rem;
+        }
+
+        .tool-card {
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem;
+            padding: 1.5rem;
+            background: var(--color-surface);
+            border: 1px solid var(--color-border);
+            border-radius: 0.75rem;
+            text-decoration: none;
+            color: inherit;
+            transition: all 0.2s ease;
+        }
+
+        .tool-card:hover { border-color: var(--color-primary); transform: translateY(-2px); }
+
+        .checkbox-custom {
+            width: 1.25rem;
+            height: 1.25rem;
+            border: 2px solid var(--color-border);
+            border-radius: 0.25rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s ease;
+        }
+
+        input:checked + .checkbox-custom { background: var(--color-primary); border-color: var(--color-primary); }
+
+        .thumbnail-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+            gap: 1rem;
+            margin-top: 1.5rem;
+        }
+
+        .thumbnail-item {
+            position: relative;
+            border: 2px solid var(--color-border);
+            border-radius: 0.5rem;
+            padding: 0.5rem;
+            cursor: pointer;
+            background: var(--color-surface);
+        }
+
+        .thumbnail-item.selected { border-color: var(--color-primary); box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1); }
+
+        .result-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+            gap: 1.5rem;
+            margin-top: 1.5rem;
+        }
+
+        .result-card {
+            border: 1px solid var(--color-border);
+            border-radius: 0.75rem;
+            overflow: hidden;
+            background: var(--color-surface);
+        }
+
+        .progress-bar {
+            width: 100%;
+            height: 0.5rem;
+            background: var(--color-border);
+            border-radius: 0.25rem;
+            overflow: hidden;
+        }
+
+        .progress-fill { height: 100%; background: var(--color-primary); transition: width 0.3s ease; }
+
+        .toast {
+            position: fixed;
+            bottom: 2rem;
+            right: 2rem;
+            background: var(--color-text);
+            color: white;
+            padding: 1rem 1.5rem;
+            border-radius: 0.5rem;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+            z-index: 1000;
+            animation: slideIn 0.3s ease;
+        }
+
+        @keyframes slideIn { from { transform: translateX(400px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+
+        .hidden { display: none; }
+        .fade-in { animation: fadeIn 0.4s ease; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>NotebookLM to PPTX <span style="color: var(--color-primary); font-size: 0.6em;">[雙模式版]</span></h1>
+            <p class="subtitle">將 NotebookLM 匯出的 PDF 轉換為可編輯的 PowerPoint 簡報</p>
+            <div class="version-badge" style="background: linear-gradient(135deg, #EFF6FF 0%, #DBEAFE 100%); border-color: #3B82F6; color: #1E40AF;">
+                <span class="version-number">v2.3-dual-mode</span>
+                <span>OCR 雙模式：Lite / 標準</span>
+            </div>
+
+            <div class="alert-banner">
+                <div class="alert-banner-header" id="alert-header">
+                    <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" style="color: #3B82F6;">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                    </svg>
+                    <div style="flex: 1; text-align: left;">
+                        <p style="font-weight: 600; color: #3B82F6; margin: 0;">⚡ 雙模式版本：OCR 模型可選擇（Lite 快速 / 標準樣式）</p>
+                        <p style="font-size: 0.75rem; color: #64748B; margin: 0.25rem 0 0 0;">點擊展開詳細對比與使用限制</p>
+                    </div>
+                    <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" style="color: #3B82F6;">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+                    </svg>
+                </div>
+                <div class="alert-banner-content" id="alert-content">
+                    <div style="padding-left: 1.75rem; border-left: 3px solid #3B82F6; margin-left: 0.625rem; text-align: left;">
+                        <p class="text-sm mb-2"><strong>Lite 模型：</strong> 使用 <code>gemini-2.5-flash-lite</code>。內容準確，省 50% API 額度且速度極快。<strong>限制：</strong> 無法偵測字體大小與粗體，所有文字樣式將統一。</p>
+                        <p class="text-sm mb-2"><strong>標準模型：</strong> 使用 <code>gemini-2.5-flash</code>。可辨識標題大小、粗體、斜體與顏色。<strong>限制：</strong> 處理較慢且耗費配額。</p>
+                        <p class="text-sm text-blue-600"><strong>⚡ 並行處理：</strong> 去除背景文字與 OCR 提取同時進行，總處理時間大幅縮短。</p>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <div class="text-center mb-8">
+            <button class="collapsible-trigger" id="tools-trigger">
+                <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+                </svg>
+                PDF 前處理工具（選用）
+            </button>
+            <div class="collapsible-content" id="tools-content">
+                <div class="tool-grid">
+                    <a href="https://www.notebooklmwatermark.com/" target="_blank" class="tool-card">
+                        <div class="flex items-center gap-2">
+                            <h3 class="font-bold">移除浮水印</h3>
+                        </div>
+                        <p class="text-sm">移除 NotebookLM 的浮水印，提升 AI 辨識效果</p>
+                    </a>
+                    <a href="https://shrinkpdf.com/" target="_blank" class="tool-card">
+                        <div class="flex items-center gap-2">
+                            <h3 class="font-bold">壓縮 PDF</h3>
+                        </div>
+                        <p class="text-sm">減少檔案大小，加快處理速度</p>
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <div id="upload-section" class="fade-in">
+            <div class="card">
+                <h2 class="text-xl font-bold mb-4 flex items-center gap-2">
+                    <svg width="24" height="24" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
+                    上傳 PDF 或圖片
+                </h2>
+                <div class="upload-zone" id="drop-zone">
+                    <p class="font-bold">拖放檔案到此處，或點擊選擇檔案</p>
+                    <p class="text-sm text-gray-500 mt-2">支援 PDF, PNG, JPG</p>
+                    <input type="file" id="file-input" accept=".pdf,image/*" multiple class="hidden">
+                </div>
+            </div>
+        </div>
+
+        <div id="selection-section" class="hidden fade-in">
+            <div class="card">
+                <div class="flex items-center justify-between mb-4">
+                    <h2 class="text-xl font-bold">選擇要處理的頁面</h2>
+                    <div class="flex gap-2">
+                        <button id="select-all-btn" class="btn-secondary">全選</button>
+                        <button id="deselect-all-btn" class="btn-secondary">清除</button>
+                    </div>
+                </div>
+                <div id="selection-grid" class="thumbnail-grid"></div>
+
+                <div class="mt-6 p-4 bg-blue-50 border-2 border-blue-200 rounded-lg">
+                    <label class="block font-bold mb-2">選擇 OCR 模型</label>
+                    <div class="flex gap-4 mb-4">
+                        <label class="flex-1 p-3 bg-white border-2 border-blue-400 rounded-lg cursor-pointer flex items-center gap-2">
+                            <input type="radio" name="ocr-model" value="lite" checked class="w-4 h-4 accent-blue-600">
+                            <div>
+                                <div class="font-bold">⚡ Lite 模型</div>
+                                <div class="text-xs text-gray-500">快速省額度 (推薦)</div>
+                            </div>
+                        </label>
+                        <label class="flex-1 p-3 bg-white border-2 border-gray-200 rounded-lg cursor-pointer flex items-center gap-2">
+                            <input type="radio" name="ocr-model" value="standard" class="w-4 h-4 accent-blue-600">
+                            <div>
+                                <div class="font-bold">🎨 標準模型</div>
+                                <div class="text-xs text-gray-500">完整偵測樣式</div>
+                            </div>
+                        </label>
+                    </div>
+                </div>
+
+                <button id="process-btn" class="btn btn-cta w-full mt-4 text-lg py-3">開始 AI 處理</button>
+            </div>
+        </div>
+
+        <div id="processing-section" class="hidden fade-in">
+            <div class="card text-center">
+                <h2 class="text-xl font-bold mb-4">AI 正在處理中...</h2>
+                <div class="progress-bar mb-2">
+                    <div id="progress-fill" class="progress-fill" style="width: 0%"></div>
+                </div>
+                <p id="progress-text" class="text-sm text-gray-600">準備中...</p>
+                <p id="progress-detail" class="text-xs text-gray-400 mt-2"></p>
+            </div>
+        </div>
+
+        <div id="results-section" class="hidden fade-in">
+            <div class="card">
+                <div class="flex items-center justify-between mb-4">
+                    <h2 class="text-xl font-bold">處理完成</h2>
+                    <div class="flex gap-2">
+                        <button id="export-btn" class="btn btn-cta">匯出 PPTX</button>
+                        <button id="reset-btn" class="btn-secondary">重新開始</button>
+                    </div>
+                </div>
+                <div id="results-grid" class="result-grid"></div>
+            </div>
+        </div>
+
+        <div id="api-key-modal" class="hidden fixed inset-0 bg-black bg-opacity-60 backdrop-blur-sm flex items-center justify-center z-[1000]">
+            <div class="card w-full max-w-md mx-4">
+                <h2 class="text-2xl font-bold mb-2">設定 Gemini API Key</h2>
+                <p class="text-sm text-gray-500 mb-4">所有處理均在本地瀏覽器完成，密鑰僅儲存於您的瀏覽器 localStorage 中。</p>
+                <input type="password" id="api-key-input" placeholder="AIza..." class="w-full p-3 border rounded-lg mb-4 outline-blue-500">
+                <button id="save-api-key-btn" class="btn w-full">儲存並開始</button>
+                <p class="text-xs text-center mt-4 text-gray-400">尚未有 Key？請前往 <a href="https://aistudio.google.com/apikey" target="_blank" class="text-blue-500 underline">Google AI Studio</a> 申請。</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let apiKey = localStorage.getItem('gemini_api_key') || "";
+        let MODEL_TEXT_GEN = "gemini-2.5-flash-lite";
+        const MODEL_IMAGE_EDIT = "gemini-2.5-flash-image";
+        
+        let pendingItems = [];
+        let results = [];
+
+        // 初始化
+        if (!apiKey) document.getElementById('api-key-modal').classList.remove('hidden');
+
+        document.getElementById('save-api-key-btn').onclick = () => {
+            const val = document.getElementById('api-key-input').value.trim();
+            if (val.startsWith('AIza')) {
+                localStorage.setItem('gemini_api_key', val);
+                apiKey = val;
+                document.getElementById('api-key-modal').classList.add('hidden');
+            } else showToast('Key 格式不正確');
+        };
+
+        // UI 互動
+        document.getElementById('alert-header').onclick = function() {
+            this.classList.toggle('expanded');
+            document.getElementById('alert-content').classList.toggle('expanded');
+        };
+
+        document.getElementById('tools-trigger').onclick = function() {
+            this.classList.toggle('active');
+            document.getElementById('tools-content').classList.toggle('active');
+        };
+
+        const dropZone = document.getElementById('drop-zone');
+        const fileInput = document.getElementById('file-input');
+        dropZone.onclick = () => fileInput.click();
+        fileInput.onchange = (e) => handleFiles(e.target.files);
+
+        async function handleFiles(files) {
+            pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+            pendingItems = [];
+            for (const file of files) {
+                if (file.type === 'application/pdf') {
+                    const arrayBuffer = await file.arrayBuffer();
+                    const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+                    for (let i = 1; i <= pdf.numPages; i++) {
+                        const page = await pdf.getPage(i);
+                        const thumb = await renderPage(page, 0.4);
+                        const full = await renderPage(page, 2.0);
+                        pendingItems.push({ type:'pdf', name:`${file.name}-p${i}`, thumbnail:thumb, fullImage:full, selected:true });
+                    }
+                } else if (file.type.startsWith('image/')) {
+                    const url = await readFile(file);
+                    pendingItems.push({ type:'img', name:file.name, thumbnail:url, fullImage:url, selected:true });
+                }
+            }
+            if (pendingItems.length) {
+                document.getElementById('upload-section').classList.add('hidden');
+                document.getElementById('selection-section').classList.remove('hidden');
+                renderGrid();
+            }
+        }
+
+        async function renderPage(page, scale) {
+            const vp = page.getViewport({ scale });
+            const canvas = document.createElement('canvas');
+            canvas.width = vp.width; canvas.height = vp.height;
+            await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+            return canvas.toDataURL('image/png');
+        }
+
+        function readFile(file) {
+            return new Promise(r => { const reader = new FileReader(); reader.onload = e => r(e.target.result); reader.readAsDataURL(file); });
+        }
+
+        function renderGrid() {
+            const grid = document.getElementById('selection-grid');
+            grid.innerHTML = pendingItems.map((it, idx) => `
+                <div class="thumbnail-item ${it.selected?'selected':''}" onclick="toggleItem(${idx})">
+                    <img src="${it.thumbnail}" class="w-full rounded">
+                    <p class="text-center text-xs mt-1 truncate">${it.name}</p>
+                </div>
+            `).join('');
+        }
+
+        window.toggleItem = (idx) => { pendingItems[idx].selected = !pendingItems[idx].selected; renderGrid(); };
+        document.getElementById('select-all-btn').onclick = () => { pendingItems.forEach(i=>i.selected=true); renderGrid(); };
+        document.getElementById('deselect-all-btn').onclick = () => { pendingItems.forEach(i=>i.selected=false); renderGrid(); };
+
+        document.getElementById('process-btn').onclick = async () => {
+            const items = pendingItems.filter(i => i.selected);
+            if (!items.length) return showToast('請選擇頁面');
+            MODEL_TEXT_GEN = document.querySelector('input[name="ocr-model"]:checked').value === 'lite' ? 'gemini-2.5-flash-lite' : 'gemini-2.5-flash';
+            
+            document.getElementById('selection-section').classList.add('hidden');
+            document.getElementById('processing-section').classList.remove('hidden');
+            
+            results = [];
+            const bar = document.getElementById('progress-fill');
+            const txt = document.getElementById('progress-text');
+            const det = document.getElementById('progress-detail');
+
+            for (let i = 0; i < items.length; i++) {
+                const it = items[i];
+                bar.style.width = `${((i+1)/items.length)*100}%`;
+                txt.innerText = `處理中: ${i+1}/${items.length}`;
+                det.innerText = `正在 AI 並行辨識: ${it.name}`;
+
+                try {
+                    const [cleanRes, ocrRes] = await Promise.allSettled([
+                        geminiCall(MODEL_IMAGE_EDIT, "Remove text, keep background.", it.fullImage),
+                        geminiCall(MODEL_TEXT_GEN, "OCR all text with box_2d [ymin,xmin,ymax,xmax] 0-1000, font_size_pt, font_weight, color. Return JSON array.", it.fullImage, true)
+                    ]);
+
+                    results.push({
+                        name: it.name,
+                        cleaned: cleanRes.status==='fulfilled' ? cleanRes.value : it.fullImage,
+                        textBlocks: ocrRes.status==='fulfilled' ? ocrRes.value : []
+                    });
+                } catch (e) { console.error(e); }
+                await new Promise(r => setTimeout(r, 1000));
+            }
+
+            document.getElementById('processing-section').classList.add('hidden');
+            document.getElementById('results-section').classList.remove('hidden');
+            renderResults();
+        };
+
+        async function geminiCall(model, prompt, base64, isJson = false) {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+            const payload = {
+                contents: [{ parts: [{ text: prompt }, { inlineData: { mimeType: "image/png", data: base64.split(',')[1] } }] }],
+                generationConfig: isJson ? { responseMimeType: "application/json" } : { temperature: 0.4 }
+            };
+
+            const res = await fetch(url, { method: 'POST', body: JSON.stringify(payload) });
+            const data = await res.json();
+            
+            if (isJson) {
+                const text = data.candidates[0].content.parts[0].text;
+                return JSON.parse(text);
+            } else {
+                const part = data.candidates[0].content.parts.find(p => p.inlineData);
+                return 'data:image/png;base64,' + part.inlineData.data;
+            }
+        }
+
+        function renderResults() {
+            document.getElementById('results-grid').innerHTML = results.map(r => `
+                <div class="result-card">
+                    <img src="${r.cleaned}" class="w-full">
+                    <div class="p-2 text-xs font-bold">${r.name} (${r.textBlocks.length} blocks)</div>
+                </div>
+            `).join('');
+        }
+
+        document.getElementById('export-btn').onclick = async () => {
+            const pptx = new PptxGenJS();
+            pptx.layout = 'LAYOUT_16x9';
+            for (const r of results) {
+                const slide = pptx.addSlide();
+                slide.addImage({ data: r.cleaned, x:0, y:0, w:'100%', h:'100%' });
+                r.textBlocks.forEach(b => {
+                    const [y1, x1, y2, x2] = b.box_2d;
+                    slide.addText(b.text, {
+                        x: `${x1/10}%`, y: `${y1/10}%`, w: `${(x2-x1)/10}%`, h: `${(y2-y1)/10}%`,
+                        fontSize: b.font_size_pt || 14, color: (b.color || '000000').replace('#',''),
+                        bold: b.font_weight === 'bold', fontFace: 'Microsoft JhengHei'
+                    });
+                });
+            }
+            await pptx.writeFile({ fileName: `AI_PPTX_${Date.now()}.pptx` });
+            showToast('PPTX 匯出完成！');
+        };
+
+        document.getElementById('reset-btn').onclick = () => location.reload();
+
+        function showToast(m) {
+            const t = document.createElement('div'); t.className = 'toast'; t.innerText = m;
+            document.body.appendChild(t); setTimeout(() => t.remove(), 3000);
+        }
+    </script>
+</body>
+</html>
